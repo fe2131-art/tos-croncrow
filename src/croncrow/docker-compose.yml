@@ -1,0 +1,75 @@
+# ============================================================
+# Croncrow 0.2.0 (#928) — coordinator-verified 2026-12-19
+# Self-hosted monitor for cron jobs and systemd timers across
+# servers, in a single container. Packaged unmodified from the
+# official achedon12/croncrow Docker Hub image, version-pinned
+# to the 0.2.0 tag (Hub tag digest
+# sha256:d35df7e80b8cfbd55bf9149331d63e0d6f217f160bba3a392634129347ee22ff;
+# amd64 13,745,024 B / arm64 13,957,707 B; re-checked 2026-12-19, no DRIFT),
+# not latest. MIT licensed (see upstream-LICENSE.txt, 1,066 B).
+# One container, one published port: only the web UI (8080
+# inside the container) is published, at <NAS>:19543. No
+# external database is used: the SQLite database lives under
+# /data (CRONCROW_DATA_DIR=/data, upstream Dockerfile default).
+# The healthcheck block below mirrors the image's built-in
+# HEALTHCHECK (wget probes /api/health, declared in the upstream
+# Dockerfile); it is stated here so the package carries a real
+# service probe. No entrypoint override: the image runs a single static
+# Go binary as USER 10001:10001 and /data is created owned by
+# uid 10001 in the image, so no wrapper is needed.
+# No preset password and no account is packaged: on first start
+# the server prints a one-time setup address
+# (setup?token=...) to the log, and the admin account is
+# created with that token. The token is not stored in this
+# package. Anonymous statistics are OFF in this package
+# (CRONCROW_ANONYMOUS_STATS=false); upstream default is ON
+# (once a day, random ID, version, coarse usage; no hostnames,
+# commands or addresses, per the upstream README).
+# ============================================================
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: achedon12/croncrow:0.2.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    environment:
+      # CRONCROW_DATA_DIR is the upstream default (/data) and is
+      # set explicitly so the data location is visible in the
+      # package; the volume below mounts the same path.
+      CRONCROW_DATA_DIR: /data
+      # Anonymous statistics are ON by default upstream (once a
+      # day, random ID, version, coarse usage). This package
+      # turns them OFF. No update check exists upstream
+      # (verified from the source: no update-check code;
+      # new releases are followed manually on GitHub).
+      CRONCROW_ANONYMOUS_STATS: "false"
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    ports:
+      - "19543:8080"
+    # user: "10001:10001" is the image's own USER directive
+    # (non-root by design, V1-safe). /data is created owned by
+    # uid 10001 in the image. No privileged mode, host
+    # networking or device access is needed. Port 8080 is
+    # unprivileged. No secrets are set here on purpose: the app
+    # has no required secret env var; the admin account is
+    # created via the one-time setup token printed to the log
+    # on first start.
+    user: "10001:10001"
+    # healthcheck mirrors the image's built-in HEALTHCHECK
+    # (wget probes unauthenticated /api/health; the image
+    # itself ships the same test, interval 30s, timeout 5s,
+    # start-period 10s, retries 3). Stated here so the
+    # package carries a real service probe.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+x-app-meta:
+  web:
+    port: 19543
+    protocol: http
